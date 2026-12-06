@@ -3316,7 +3316,7 @@ function snap(full){
  const pls=[{id:'host',name:hostLabel(),x:pl.x,y:pl.y,dir:pl.dir,mv:pl.mv,ph:pl.ph,lk:plLook,h:hearts,dn:0,inf:MP.hostInf?1:0,dr:(s&&s.hosp&&s.hosp.carry)?1:0,ds:dragP.side,w:(s&&s.inv&&s.inv.equipped)||'hands',sw:meleeSwingT>0?+meleeSwingT.toFixed(3):0,mz:muzzleT>0?+muzzleT.toFixed(3):0}];
  for(const [id,g] of MP.guests)pls.push({id,name:g.name,x:g.x,y:g.y,dir:g.dir,mv:g.mv,ph:g.ph,lk:g.lk,h:g.hearts,dn:0,inf:g.inf?1:0,dr:g.carry?1:0,ds:g.dside||-1,w:validW(g),sw:gRem(g,'swT'),mz:gRem(g,'mzT')});
  const c=cust.map(ser),z=zombies.map(ser);
- const m={t:'snap',full:full?1:0,day:s.day,dT:dayT,run:running,pau:paused,go:gameover,pls,c,z,cor:corpses.map(ser),hd:heartDrops.map(ser),q:qu.map(o=>o._id||0),win:windowStates,wa:[activeWindowId,windowWarningT,windowWarningId],hp:hearts,bg:document.hidden?1:0,bfx:fresh(bulletFx,full),fx:fresh(fx,full)};
+ const m={t:'snap',full:full?1:0,day:s.day,dT:dayT,run:running,pau:paused,go:gameover,pls,c,z,cor:corpses.map(ser),hd:heartDrops.map(ser),q:qu.map(o=>o._id||0),win:windowStates,wa:[activeWindowId,windowWarningT,windowWarningId],hp:hearts,bg:0,bfx:fresh(bulletFx,full),fx:fresh(fx,full)};
  if(full||(++MP.sn%4===0))m.s=JSON.stringify(s);
  return m;
 }
@@ -3588,6 +3588,20 @@ for(const n of ['enterRxSvc','togglePause']){
   _ws.apply(this,arguments);
   if(MP.role==='host'&&MP.guests.size){MP._sid=(MP._sid||0)+1;fx.push({x:pl.x,y:pl.y-30,t:'',a:.35,snd:String(tp),k:killed?1:0,id:MP._sid})}
  }}
+/* co-op keeps running while this tab is in the background (requestAnimationFrame stops there, so a worker timer drives the game instead) */
+{
+ let bgT=0;
+ const bgStep=()=>{
+  if(!document.hidden){bgT=0;return}
+  if(!MP.role||(MP.role==='host'&&!MP.guests.size))return;
+  const now=performance.now();if(!bgT){bgT=now;return}
+  let el=Math.min(2,(now-bgT)/1000);bgT=now;
+  while(el>1e-4){const dt=Math.min(.05,el);el-=dt;gdt=dt;try{if(running&&!paused)tick(dt)}catch(e){console.error(e)}}
+ };
+ let ok=false;
+ try{const w=new Worker(URL.createObjectURL(new Blob(['setInterval(function(){postMessage(0)},50)'],{type:'text/javascript'})));w.onmessage=bgStep;ok=true}catch(e){}
+ if(!ok)setInterval(bgStep,500);
+}
 /* guest counter: same enter/leave/serve flow as the host; the sale itself is still settled by the host */
 {const _serve0=serve;serve=function(){if(MP.role==='guest'){if(!running||paused||!svc||!serviceReady())return;if(MP.link)MP.link.send({t:'serve'});return}return _serve0.apply(this,arguments)}}
 /* individual weapons (own wallet + own inventory), collective supplies/medicine (shared store cash) */
